@@ -10,3 +10,4 @@ test-results
 # mikey-pro lint caches
 .eslintcache
 .stylelintcache
+build
