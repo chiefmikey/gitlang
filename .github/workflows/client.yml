@@ -108,28 +108,24 @@ jobs:
       - name: Publish index.html
         run: |
           set -euo pipefail
+          # Record the bundles the live index.html references (hashed or the legacy
+          # /dist/bundle.js) so the prune step keeps them while edges may still serve it.
+          previous="${RUNNER_TEMP}/previous-bundles.txt"
+          : > "$previous"
+          live_count="$(aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix index.html --output json \
+            | jq -r '[(.Contents // [])[] | select(.Key == "index.html")] | length')"
+          if [ "$live_count" -gt 0 ]; then
+            live_html="$(aws s3 cp "s3://${S3_BUCKET}/index.html" -)"
+            # grep exits 1 when nothing matches (fine); any other failure is an error.
+            grep -oE '/dist/[^"'"'"' <>]+\.js' <<<"$live_html" | sed 's|^/||' > "$previous" \
+              || [ $? -eq 1 ]
+          fi
+          echo "Live index.html references:"
+          cat "$previous"
+
           aws s3 cp build/index.html "s3://${S3_BUCKET}/index.html" \
             --cache-control 'public, max-age=60, s-maxage=31536000' \
             --content-type 'text/html; charset=utf-8'
-
-      - name: Prune old bundles
-        run: |
-          set -euo pipefail
-          # Keep everything in the current build, plus anything newer than 7 days
-          # (rollback window). This also retires the legacy dist/bundle.js.
-          cutoff="$(date -u -d '7 days ago' +%s)"
-          current="$(find build/dist -type f -printf 'dist/%P\n' | jq -R . | jq -s .)"
-
-          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix dist/ --output json \
-            | jq -r --argjson current "$current" --argjson cutoff "$cutoff" '
-                (.Contents // [])[]
-                | select(.Key as $k | $current | index($k) | not)
-                | select((.LastModified | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) < $cutoff)
-                | .Key' \
-            | while IFS= read -r key; do
-                echo "Pruning ${key}"
-                aws s3 rm "s3://${S3_BUCKET}/${key}"
-              done
 
       - name: Invalidate CloudFront
         id: invalidate
@@ -168,3 +164,27 @@ jobs:
             --id "$invalidation_id"
 
           echo "Invalidation completed"
+
+      - name: Prune old bundles
+        run: |
+          set -euo pipefail
+          # Runs after the invalidation has completed. Delete a dist/ object only if
+          # ALL hold: it is not in the current build, it is not referenced by the
+          # previous index.html (previous-bundles.txt, which edges may still serve
+          # until the invalidation finishes), and it is older than 7 days.
+          # This also retires the legacy dist/bundle.js once it has aged out.
+          cutoff="$(date -u -d '7 days ago' +%s)"
+          current="$(find build/dist -type f -printf 'dist/%P\n' | jq -R . | jq -s .)"
+          previous="$(jq -R . "${RUNNER_TEMP}/previous-bundles.txt" | jq -s .)"
+
+          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix dist/ --output json \
+            | jq -r --argjson current "$current" --argjson previous "$previous" --argjson cutoff "$cutoff" '
+                (.Contents // [])[]
+                | select(.Key as $k | $current | index($k) | not)
+                | select(.Key as $k | $previous | index($k) | not)
+                | select((.LastModified | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) < $cutoff)
+                | .Key' \
+            | while IFS= read -r key; do
+                echo "Pruning ${key}"
+                aws s3 rm "s3://${S3_BUCKET}/${key}"
+              done
