@@ -24,7 +24,7 @@ Resources:
     Properties:
       FunctionName: gitlang-api
       Handler: index.handler
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       CodeUri: ../dist/lambda/
       MemorySize: 256
       Architectures:
