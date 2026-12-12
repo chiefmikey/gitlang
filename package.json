@@ -8,6 +8,7 @@
     "build:dev": "NODE_ENV=development NODE_OPTIONS='--import tsx' webpack --mode development -w",
     "build:prod": "NODE_ENV=production NODE_OPTIONS='--import tsx' webpack --mode production",
     "build:lambda": "esbuild server/lambda.ts --bundle --platform=node --target=node24 --outfile=dist/lambda/index.mjs --format=esm --external:@aws-sdk/*",
+    "lint": "eslint 'client/src/**/*' 'server/**/*' && stylelint 'client/src/**/*.{css,scss}'",
     "fix": "eslint --fix 'client/src/**/*' 'server/**/*'",
     "start:client": "tsx local/client.ts",
     "start:server": "tsx local/server.ts",
