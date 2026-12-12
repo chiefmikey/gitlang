@@ -1,13 +1,40 @@
 version: 2
 updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Denver
+    commit-message:
+      prefix: deps
+    labels:
+      - dependencies
+    open-pull-requests-limit: 5
+    groups:
+      npm-dev:
+        dependency-type: development
+        patterns:
+          - '*'
+      npm-prod:
+        dependency-type: production
+        patterns:
+          - '*'
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
-      time: "12:00"
+      interval: weekly
+      day: monday
+      time: '06:00'
       timezone: America/Denver
     commit-message:
       prefix: actions
     labels:
       - dependencies
-    open-pull-requests-limit: 100
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'

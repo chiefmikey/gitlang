@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import CopyWebpackPlugin from 'copy-webpack-plugin';
+import HtmlWebpackPlugin from 'html-webpack-plugin';
 import sveltePreprocess from 'svelte-preprocess';
 import type { Configuration } from 'webpack';
 
@@ -12,29 +14,24 @@ const production = mode === 'production';
 const coverage = process.env.COVERAGE === 'true';
 
 const SRC_DIR = path.join(path.resolve(), '/client/src');
-const DIST_DIR = path.join(path.resolve(), '/public/dist');
+const PUBLIC_DIR = path.join(path.resolve(), '/public');
+const BUILD_DIR = path.join(path.resolve(), '/build');
 
 const configuration: Configuration = {
+  devtool: production && !coverage ? false : 'source-map',
   entry: `${SRC_DIR}/index.ts`,
-  resolve: {
-    fullySpecified: false,
-    extensions: ['.mjs', '.js', '.svelte', '.ts', '.tsx'],
-    mainFields: ['svelte', 'browser', 'module', 'main', 'index'],
-  },
-  output: {
-    filename: 'bundle.js',
-    path: DIST_DIR,
-    chunkFilename: '[name].[id].js',
-  },
+  experiments: { topLevelAwait: true },
+  mode: production ? 'production' : 'development',
   module: {
     rules: [
       {
-        test: /\.(js|jsx|ts|tsx)$/,
         exclude: /node_modules/,
+        test: /\.(js|jsx|ts|tsx)$/,
         use: [
           {
             loader: 'babel-loader',
             options: {
+              plugins: coverage ? ['istanbul'] : [],
               presets: [
                 [
                   '@babel/preset-env',
@@ -46,12 +43,13 @@ const configuration: Configuration = {
                 ],
                 ['@babel/preset-typescript', { jsxPragma: 'h' }],
               ],
-              plugins: coverage ? ['istanbul'] : [],
             },
           },
         ],
       },
       {
+        // The page template is handled by html-webpack-plugin, not svelte-loader.
+        exclude: `${PUBLIC_DIR}/index.html`,
         test: /\.(html|svelte)$/,
         use: {
           loader: 'svelte-loader',
@@ -67,8 +65,8 @@ const configuration: Configuration = {
         },
       },
       {
-        test: /\.css$/,
         exclude: /svelte\.\d+\.css/,
+        test: /\.css$/,
         use: ['style-loader', 'css-loader', 'postcss-loader'],
       },
       {
@@ -77,9 +75,30 @@ const configuration: Configuration = {
       },
     ],
   },
-  mode: production ? 'production' : 'development',
-  devtool: production && !coverage ? false : 'source-map',
-  experiments: { topLevelAwait: true },
+  output: {
+    chunkFilename: 'dist/[name].[id].[contenthash:12].js',
+    clean: true,
+    filename: 'dist/bundle.[contenthash:12].js',
+    path: BUILD_DIR,
+    publicPath: '/',
+  },
+  plugins: [
+    new HtmlWebpackPlugin({
+      filename: 'index.html',
+      inject: 'body',
+      minify: false,
+      scriptLoading: 'blocking',
+      template: `${PUBLIC_DIR}/index.html`,
+    }),
+    new CopyWebpackPlugin({
+      patterns: [{ from: `${PUBLIC_DIR}/assets`, to: 'assets' }],
+    }),
+  ],
+  resolve: {
+    extensions: ['.mjs', '.js', '.svelte', '.ts', '.tsx'],
+    fullySpecified: false,
+    mainFields: ['svelte', 'browser', 'module', 'main', 'index'],
+  },
 };
 
 export default configuration;

@@ -64,9 +64,7 @@ interface OctokitLikeError {
 }
 
 const asRecord = (error: unknown): OctokitLikeError =>
-  typeof error === 'object' && error !== null
-    ? (error as OctokitLikeError)
-    : {};
+  typeof error === 'object' && error !== null ? error : {};
 
 const statusOf = (error: unknown): number | undefined => {
   const { status } = asRecord(error);

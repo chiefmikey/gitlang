@@ -1,9 +1,13 @@
 name: Deploy Client
 
+# Runs after the Test workflow succeeds for a push to main (never for PRs),
+# or by hand. The build is hashed (build/dist/bundle.<hash>.js), so deploys
+# upload immutable files first and flip index.html last.
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+    branches: [main]
 
   workflow_dispatch:
     inputs:
@@ -16,68 +20,171 @@ concurrency:
   group: deploy-client
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     env:
       DIST_NAME: ${{ vars.DIST_NAME }}
       S3_BUCKET: ${{ vars.S3_BUCKET }}
-      DEPLOY_DIR: 'public'
-      ENTRY: 'client/src/index.ts'
 
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v6
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v6
-      with:
-        node-version: '22'
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
 
-    - name: Build
-      run: |
-        set -x
-        npm i
-        sed -i "1i console.log('Updated:', '$(TZ=PST8PDT date)')" ${ENTRY}
-        NODE_OPTIONS='--import tsx' npm run build:prod
+      - name: Build
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build:prod
 
-    - name: Configure AWS
-      uses: aws-actions/configure-aws-credentials@v6
-      with:
-        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-        aws-region: us-east-2
+      - name: Configure AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-east-2
 
-    - name: Sync to S3
-      id: sync
-      run: |
-        aws s3 sync ${DEPLOY_DIR} s3://${S3_BUCKET} --delete
+      - name: Upload hashed bundle (immutable)
+        run: |
+          set -euo pipefail
+          aws s3 cp build/dist "s3://${S3_BUCKET}/dist" --recursive \
+            --cache-control 'public, max-age=31536000, immutable'
 
-    - name: Invalidate CloudFront
-      id: invalidate
-      if: ${{ github.event_name == 'push' || inputs.invalidate == true }}
-      run: |
-        dist_id="$(aws cloudfront list-distributions \
-          --query "DistributionList.Items[?Comment=='${DIST_NAME}'].Id" \
-          --output text)"
+      - name: Upload changed assets
+        run: |
+          set -euo pipefail
+          changed="${RUNNER_TEMP}/changed-assets.txt"
+          remote_tsv="${RUNNER_TEMP}/remote-assets.tsv"
+          : > "$changed"
 
-        if [ -z "$dist_id" ]; then
-          echo "No distribution found with comment: ${DIST_NAME}"
-          exit 1
-        fi
+          # key<TAB>etag for every object under assets/ (ETag is the md5 for
+          # single-part uploads, which is all this site has).
+          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix assets/ --output json \
+            | jq -r '(.Contents // [])[] | [.Key, (.ETag | gsub("\""; ""))] | @tsv' \
+            > "$remote_tsv"
 
-        echo "Invalidating ${dist_id} for ${DIST_NAME}"
+          declare -A remote=()
+          while IFS=$'\t' read -r key etag; do
+            remote["$key"]="$etag"
+          done < "$remote_tsv"
+
+          declare -A local_keys=()
+          while IFS= read -r -d '' file; do
+            key="${file#build/}"
+            local_keys["$key"]=1
+            local_md5="$(md5sum "$file" | cut -d' ' -f1)"
+            if [ "${remote[$key]:-}" != "$local_md5" ]; then
+              echo "Uploading ${key}"
+              aws s3 cp "$file" "s3://${S3_BUCKET}/${key}" \
+                --cache-control 'public, max-age=86400' --no-progress
+              echo "/${key}" >> "$changed"
+            fi
+          done < <(find build/assets -type f -print0)
+
+          for key in "${!remote[@]}"; do
+            if [ -z "${local_keys[$key]:-}" ]; then
+              echo "Deleting ${key}"
+              aws s3 rm "s3://${S3_BUCKET}/${key}"
+              echo "/${key}" >> "$changed"
+            fi
+          done
+
+      - name: Publish index.html
+        run: |
+          set -euo pipefail
+          # Record the bundles the live index.html references (hashed or the legacy
+          # /dist/bundle.js) so the prune step keeps them while edges may still serve it.
+          previous="${RUNNER_TEMP}/previous-bundles.txt"
+          : > "$previous"
+          live_count="$(aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix index.html --output json \
+            | jq -r '[(.Contents // [])[] | select(.Key == "index.html")] | length')"
+          if [ "$live_count" -gt 0 ]; then
+            live_html="$(aws s3 cp "s3://${S3_BUCKET}/index.html" -)"
+            # grep exits 1 when nothing matches (fine); any other failure is an error.
+            grep -oE '/dist/[^"'"'"' <>]+\.js' <<<"$live_html" | sed 's|^/||' > "$previous" \
+              || [ $? -eq 1 ]
+          fi
+          echo "Live index.html references:"
+          cat "$previous"
+
+          aws s3 cp build/index.html "s3://${S3_BUCKET}/index.html" \
+            --cache-control 'public, max-age=60, s-maxage=31536000' \
+            --content-type 'text/html; charset=utf-8'
+
+      - name: Invalidate CloudFront
+        id: invalidate
+        if:
+          ${{ github.event_name == 'workflow_run' || inputs.invalidate == true
+          }}
+        run: |
+          set -euo pipefail
+          dist_id="$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Comment=='${DIST_NAME}'].Id" \
+            --output text)"
+
+          if [ -z "$dist_id" ] || [ "$dist_id" = "None" ]; then
+            echo "No distribution found with comment: ${DIST_NAME}"
+            exit 1
+          fi
+
+          paths=("/" "/index.html")
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done < "${RUNNER_TEMP}/changed-assets.txt"
+
+          echo "Invalidating ${dist_id} for ${DIST_NAME}: ${paths[*]}"
           invalidation_id="$(aws cloudfront create-invalidation \
             --distribution-id "$dist_id" \
-            --paths "/*" \
+            --paths "${paths[@]}" \
             --query "Invalidation.Id" \
             --output text)"
 
-        echo "Invalidation started: ${invalidation_id}"
+          echo "Invalidation started: ${invalidation_id}"
 
-        aws cloudfront wait invalidation-completed \
-          --distribution-id "$dist_id" \
-          --id "$invalidation_id"
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$dist_id" \
+            --id "$invalidation_id"
 
-        echo "Invalidation completed"
+          echo "Invalidation completed"
+
+      - name: Prune old bundles
+        run: |
+          set -euo pipefail
+          # Runs after the invalidation has completed. Delete a dist/ object only if
+          # ALL hold: it is not in the current build, it is not referenced by the
+          # previous index.html (previous-bundles.txt, which edges may still serve
+          # until the invalidation finishes), and it is older than 7 days.
+          # This also retires the legacy dist/bundle.js once it has aged out.
+          cutoff="$(date -u -d '7 days ago' +%s)"
+          current="$(find build/dist -type f -printf 'dist/%P\n' | jq -R . | jq -s .)"
+          previous="$(jq -R . "${RUNNER_TEMP}/previous-bundles.txt" | jq -s .)"
+
+          aws s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix dist/ --output json \
+            | jq -r --argjson current "$current" --argjson previous "$previous" --argjson cutoff "$cutoff" '
+                (.Contents // [])[]
+                | select(.Key as $k | $current | index($k) | not)
+                | select(.Key as $k | $previous | index($k) | not)
+                | select((.LastModified | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) < $cutoff)
+                | .Key' \
+            | while IFS= read -r key; do
+                echo "Pruning ${key}"
+                aws s3 rm "s3://${S3_BUCKET}/${key}"
+              done

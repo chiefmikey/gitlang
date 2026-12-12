@@ -77,9 +77,7 @@ interface UpstreamErrorShape {
 }
 
 const asShape = (error: unknown): UpstreamErrorShape =>
-  typeof error === 'object' && error !== null
-    ? (error as UpstreamErrorShape)
-    : {};
+  typeof error === 'object' && error !== null ? error : {};
 
 const graphqlErrorTypes = (error: unknown): string[] => {
   const { errors } = asShape(error);

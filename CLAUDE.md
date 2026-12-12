@@ -7,7 +7,7 @@ GitLang (gitlang.net) shows programming language usage stats for any GitHub user
 ## Tech Stack
 
 - **Frontend:** Svelte 5 (using Svelte 4 syntax), SCSS, Webpack 5 + Babel + svelte-loader
-- **Backend:** AWS Lambda (Node.js 22, arm64) with @octokit/rest; Koa 3 for local dev
+- **Backend:** AWS Lambda (Node.js 24, arm64) with @octokit/rest; Koa 3 for local dev
 - **Auth:** GitHub App (GitLang Stats) with auto-rotating installation tokens via @octokit/auth-app
 - **Analytics:** Wolfe telemetry standard v1: the shared loader tag (`<script async src="https://e.wolfe.works/static/w.js" data-site="gitlang">`) in `public/index.html` (cookie-free; pageviews, vitals, errors automatic). Custom events go through `client/src/lib/analytics.ts` -> `window.wolfeTelemetry.capture`, documented in `docs/reference/analytics-events.md`; props are enumerated values only. No bundled posthog-js, no third-party trackers (GTM/GA4 removed). Keep telemetry ON in e2e (loader tags those events `actor=e2e`). No CSP today; if one is added it must allow `https://e.wolfe.works` in script-src and connect-src
 - **Testing:** Vitest + @testing-library/svelte (unit), Playwright (e2e)
@@ -23,18 +23,19 @@ server/requests/         # Koa router endpoints (local dev)
 server/lambda.ts         # AWS Lambda handler (production)
 infra/                   # SAM template
 local/                   # Local dev servers (client.ts, server.ts)
-public/                  # Static assets, built bundle
+public/                  # index.html template + static assets (copied into build/)
+build/                   # Client build output (gitignored): index.html, dist/bundle.<hash>.js, assets/
 tests/                   # client/, server/, e2e/, setup/
 ```
 
 ## Commands
 
 ```bash
-npm run build:dev     # Development build with watch
-npm run build:prod    # Production build (client)
+npm run build:dev     # Development build with watch (output in build/)
+npm run build:prod    # Production build (client) -> build/index.html + build/dist/bundle.<hash>.js + build/assets
 npm run build:lambda  # Production build (API Lambda bundle, esbuild)
-npm run start:client  # Client dev server (port 8080)
-npm run start:server  # API dev server (port 3000)
+npm run start:client  # Client dev server via tsx, serves build/ (port 8080; run build first)
+npm run start:server  # API dev server via tsx (port 3000)
 npm run fix           # ESLint autofix
 npm test              # Vitest (unit tests)
 npm run test:e2e      # Playwright e2e tests
@@ -57,7 +58,7 @@ npm run test:coverage # Vitest with V8 coverage
 
 ## Deployment
 
-- **Client:** Push to main -> GitHub Actions -> S3 sync + CloudFront invalidation
+- **Client:** `Deploy Client` runs after `Test` succeeds on a push to main (or by hand). Node 24, `npm ci`, `npm run build:prod`, then uploads: hashed `dist/` bundle (immutable, 1y cache) -> changed `assets/` only (1d cache) -> `index.html` last (60s browser / 1y CloudFront) -> prune `dist/` objects older than 7 days -> CloudFront invalidation of `/`, `/index.html` and changed assets (never `/*`)
 - **API:** Manual. The CI user has no CloudFormation/Lambda rights (last CI deploy 2026-03-03), so `Deploy API` is `workflow_dispatch` only. Deploy by hand: `npm run build:lambda`, review the changeset, then `sam deploy --template-file infra/template.yaml --stack-name gitlang-api --capabilities CAPABILITY_IAM --resolve-s3 --region us-east-2` with an admin AWS profile
 - **CloudFront:** Single distribution routes `/gitlang/github/*` -> Lambda, `*` -> S3
 
