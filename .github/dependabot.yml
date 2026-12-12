@@ -12,6 +12,12 @@ updates:
     labels:
       - dependencies
     open-pull-requests-limit: 5
+    ignore:
+      # TypeScript 7 breaks the typescript-eslint stack (ts-api-utils fails to
+      # load, so lint dies). Reopen when typescript-eslint supports 7.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       npm-dev:
         dependency-type: development
