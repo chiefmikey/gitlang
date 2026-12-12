@@ -23,7 +23,8 @@ server/requests/         # Koa router endpoints (local dev)
 server/lambda.ts         # AWS Lambda handler (production)
 infra/                   # SAM template
 local/                   # Local dev servers (client.ts, server.ts)
-public/                  # Static assets, built bundle
+public/                  # index.html template + static assets (copied into build/)
+build/                   # Client build output (gitignored): index.html, dist/bundle.<hash>.js, assets/
 tests/                   # client/, server/, e2e/, setup/
 ```
 
