@@ -1,6 +1,6 @@
 # Lock the Lambda Function URL with a shared-secret origin header
 
-Date: 2026-10-12. Status: accepted (staged rollout; enforcement is OFF until the secret is set).
+Date: 2026-10-12. Status: accepted and fully rolled out (enforcement ON since the 2026-10-12 deploy; verified 2026-12-08: a direct Function URL call returns 403, the same call through gitlang.net returns 200).
 
 ## Context
 
