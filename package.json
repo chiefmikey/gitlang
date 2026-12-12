@@ -20,17 +20,17 @@
     "prepare": "husky"
   },
   "dependencies": {
-    "@aws-sdk/client-secrets-manager": "^3.888.0",
+    "@aws-sdk/client-secrets-manager": "^3.1187.0",
     "@koa/cors": "^5.0.0",
-    "@koa/router": "^15.3.1",
-    "@octokit/auth-app": "^8.2.0",
+    "@koa/router": "^15.7.1",
+    "@octokit/auth-app": "^8.3.1",
     "@octokit/rest": "^22.0.0",
-    "axios": "^1.20.0",
-    "dotenv": "^17.2.2",
-    "koa": "^3.0.1",
+    "axios": "^1.22.0",
+    "dotenv": "^18.0.10",
+    "koa": "^3.3.0",
     "koa-bodyparser": "^4.4.1",
     "koa-static": "^5.0.0",
-    "svelte": "^5.55.7",
+    "svelte": "^5.60.2",
     "the-new-css-reset": "^1.11.3"
   },
   "devDependencies": {
@@ -43,7 +43,7 @@
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/svelte": "^5.3.1",
     "@types/aws-lambda": "^8.10.161",
-    "@types/koa": "^3.0.0",
+    "@types/koa": "^3.0.4",
     "@types/koa__cors": "^5.0.0",
     "@types/koa-bodyparser": "^4.3.12",
     "@types/koa-static": "^4.0.4",
