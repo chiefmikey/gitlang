@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Dependabot's auto-merges use the workflow token, which starts no push run,
+  # so they were never tested on main or deployed. This weekly run does both
+  # (Monday 18:00 UTC, after the 06:00 Denver updates).
+  schedule:
+    - cron: '0 18 * * 1'
 
 concurrency:
   group: test-${{ github.ref }}
