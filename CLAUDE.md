@@ -58,9 +58,13 @@ npm run test:coverage # Vitest with V8 coverage
 
 ## Deployment
 
-- **Client:** `Deploy Client` runs after `Test` succeeds on a push to main (or by hand). Node 24, `npm ci`, `npm run build:prod`, then uploads: hashed `dist/` bundle (immutable, 1y cache) -> changed `assets/` only (1d cache) -> `index.html` last (60s browser / 1y CloudFront) -> prune `dist/` objects older than 7 days -> CloudFront invalidation of `/`, `/index.html` and changed assets (never `/*`)
+- **Client:** `Deploy Client` runs after `Test` succeeds on a push to main or on its Monday scheduled run, or by hand. Node 24, `npm ci`, `npm run build:prod`, then uploads: hashed `dist/` bundle (immutable, 1y cache) -> changed `assets/` only (1d cache) -> `index.html` last (60s browser / 1y CloudFront) -> prune `dist/` objects older than 7 days -> CloudFront invalidation of `/`, `/index.html` and changed assets (never `/*`)
 - **API:** Manual. The CI user has no CloudFormation/Lambda rights (last CI deploy 2026-03-03), so `Deploy API` is `workflow_dispatch` only. Deploy by hand: `npm run build:lambda`, review the changeset, then `sam deploy --template-file infra/template.yaml --stack-name gitlang-api --capabilities CAPABILITY_IAM --resolve-s3 --region us-east-2` with an admin AWS profile
 - **CloudFront:** Single distribution routes `/gitlang/github/*` -> Lambda, `*` -> S3
+
+## Dependencies
+
+- Dependabot npm groups carry minor and patch only; each major is its own PR. Held majors and why are commented in `.github/dependabot.yml`
 
 ## Testing
 

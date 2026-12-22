@@ -1,7 +1,7 @@
 name: Deploy Client
 
-# Runs after the Test workflow succeeds for a push to main (never for PRs),
-# or by hand. The build is hashed (build/dist/bundle.<hash>.js), so deploys
+# Runs after the Test workflow succeeds for a push to main or its weekly
+# scheduled run (never for PRs), or by hand. The build is hashed (build/dist/bundle.<hash>.js), so deploys
 # upload immutable files first and flip index.html last.
 on:
   workflow_run:
@@ -31,7 +31,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push')
+      (github.event.workflow_run.event == 'push' ||
+      github.event.workflow_run.event == 'schedule'))
     env:
       DIST_NAME: ${{ vars.DIST_NAME }}
       S3_BUCKET: ${{ vars.S3_BUCKET }}
