@@ -78,7 +78,7 @@
     "tsx": "^4.23.16",
     "typescript": "^5.9.2",
     "vitest": "^5.1.2",
-    "webpack": "^5.114.0",
+    "webpack": "^5.114.1",
     "webpack-cli": "^7.3.3"
   },
   "homepage": "https://github.com/chiefmikey/gitlang#readme",
