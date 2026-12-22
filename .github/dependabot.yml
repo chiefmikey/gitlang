@@ -26,8 +26,9 @@ updates:
       - dependency-name: sass
         update-types:
           - version-update:semver-major
-      # The stylelint-config-standard set mikey-pro ships only accepts 17.
-      - dependency-name: stylelint
+      # mikey-pro's stylelint set only accepts stylelint 17, and the next major
+      # of the stylelint configs and plugins needs 18.
+      - dependency-name: 'stylelint*'
         update-types:
           - version-update:semver-major
       # Node types follow the runtime (Node 24 in CI and Lambda).
