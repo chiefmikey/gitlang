@@ -112,7 +112,8 @@
   },
   "overrides": {
     "fast-xml-parser": "5.11.2",
-    "serialize-javascript": "7.0.3"
+    "serialize-javascript": "7.0.3",
+    "glob@13": "^14.0.9"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [
