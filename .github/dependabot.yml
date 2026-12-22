@@ -18,15 +18,39 @@ updates:
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
+      # svelte-preprocess (latest 6.x) only accepts Babel 7 and Sass 1, so these
+      # majors make `npm ci` fail to resolve. Reopen when it widens its peers.
+      - dependency-name: '@babel/*'
+        update-types:
+          - version-update:semver-major
+      - dependency-name: sass
+        update-types:
+          - version-update:semver-major
+      # The stylelint-config-standard set mikey-pro ships only accepts 17.
+      - dependency-name: stylelint
+        update-types:
+          - version-update:semver-major
+      # Node types follow the runtime (Node 24 in CI and Lambda).
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
+    # Groups carry minor and patch only: each major arrives as its own PR, so
+    # one breaking major cannot hold back every other update.
     groups:
       npm-dev:
         dependency-type: development
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
       npm-prod:
         dependency-type: production
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
 
   - package-ecosystem: github-actions
     directory: /
