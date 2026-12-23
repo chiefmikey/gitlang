@@ -102,6 +102,8 @@ const listPage = async (
 ): Promise<{ data: ListedRepo[]; link: string }> => {
   const options = {
     direction: 'desc',
+    // Older repos otherwise list with a legacy node_id that GraphQL deprecates.
+    headers: { 'x-github-next-global-id': '1' },
     page,
     per_page: REPOS_PER_PAGE,
     sort: 'updated',

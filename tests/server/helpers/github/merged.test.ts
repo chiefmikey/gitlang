@@ -132,6 +132,7 @@ describe('fetchMerged', () => {
     });
     expect(mockListForUser).toHaveBeenCalledWith({
       direction: 'desc',
+      headers: { 'x-github-next-global-id': '1' },
       page: 1,
       per_page: 100,
       sort: 'updated',

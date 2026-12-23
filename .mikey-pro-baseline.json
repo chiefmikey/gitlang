@@ -1,0 +1,26 @@
+{
+  "findings": {
+    "tests/server/helpers/github/merged.security.test.ts": {
+      "eslint:@typescript-eslint/no-unsafe-assignment": 1,
+      "eslint:@typescript-eslint/no-unsafe-member-access": 4,
+      "eslint:@typescript-eslint/no-unsafe-type-assertion": 1,
+      "eslint:@typescript-eslint/prefer-destructuring": 1,
+      "eslint:perfectionist/sort-objects": 1,
+      "eslint:unicorn/catch-error-name": 1
+    },
+    "tests/server/helpers/github/merged.test.ts": {
+      "eslint:@typescript-eslint/no-empty-function": 1,
+      "eslint:@typescript-eslint/no-unsafe-argument": 3,
+      "eslint:@typescript-eslint/no-unsafe-member-access": 3,
+      "eslint:@typescript-eslint/no-unsafe-type-assertion": 1,
+      "eslint:@typescript-eslint/require-await": 4,
+      "eslint:import-x/first": 1,
+      "eslint:max-lines-per-function": 1,
+      "eslint:perfectionist/sort-named-imports": 2,
+      "eslint:perfectionist/sort-objects": 7,
+      "eslint:simple-import-sort/imports": 1,
+      "eslint:unicorn/catch-error-name": 1
+    }
+  },
+  "version": 1
+}
