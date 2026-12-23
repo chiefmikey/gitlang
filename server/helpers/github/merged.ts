@@ -1,32 +1,32 @@
 import { Octokit } from '@octokit/rest';
 
-import { isNotFoundError, isValidLogin, parseOwnerName } from '../validation';
-import { toRateLimitError } from './githubSafety';
+import {
+  isNotFoundError,
+  isRateLimitError,
+  isValidLogin,
+  parseOwnerName,
+} from '../validation';
+import {
+  GitHubRateLimitError,
+  MAX_CONCURRENCY,
+  MAX_REPO_PAGES,
+  REPOS_PER_PAGE,
+  toRateLimitError,
+} from './githubSafety';
 
 interface LanguageEdge {
   size: number;
   node: { name: string };
 }
 
-interface RepoNode {
+interface ListedRepo {
+  fork?: boolean;
   name: string;
-  isFork: boolean;
-  languages: { edges: LanguageEdge[] };
+  node_id: string;
 }
 
-interface PageInfo {
-  hasNextPage: boolean;
-  endCursor: string | null;
-}
-
-interface RepositoriesConnection {
-  nodes: RepoNode[];
-  pageInfo: PageInfo;
-}
-
-interface GraphQLUserResponse {
-  user: { repositories: RepositoriesConnection } | null;
-  organization: { repositories: RepositoriesConnection } | null;
+interface LanguagesResponse {
+  nodes: ({ languages?: { edges: LanguageEdge[] } | null } | null)[];
 }
 
 interface MergedResult {
@@ -38,53 +38,22 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
 // Bounded so that an attacker cycling through account names cannot grow the
 // per-container cache without limit.
 const MAX_CACHE_ENTRIES = 200;
-// Each page is one GraphQL call costing many rate-limit points (100 repos x 20
-// languages). Bounding the page count caps the cost of a single request for a
-// huge organization (and stops a runaway loop if GitHub ever reports
-// hasNextPage with no usable cursor).
-const MAX_PAGES = 20;
+// Bounding the page count caps the cost of a single request for a huge account.
+const MAX_PAGES = MAX_REPO_PAGES;
+// Repositories per language lookup. Looking up 100 at a time, or paging them
+// one GraphQL query after another, overruns the Lambda timeout on big accounts.
+const LANGUAGES_BATCH_SIZE = 50;
 const cache = new Map<string, { data: MergedResult; expires: number }>();
 
-const REPOS_QUERY = `
-  query($login: String!, $first: Int!, $after: String) {
-    user(login: $login) {
-      repositories(first: $first, after: $after, ownerAffiliations: [OWNER], privacy: PUBLIC, orderBy: {field: UPDATED_AT, direction: DESC}) {
-        nodes {
-          name
-          isFork
-          languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
-            edges {
-              size
-              node { name }
-            }
+const LANGUAGES_QUERY = `
+  query($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      ... on Repository {
+        languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
+          edges {
+            size
+            node { name }
           }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
-        }
-      }
-    }
-  }
-`;
-
-const ORG_QUERY = `
-  query($login: String!, $first: Int!, $after: String) {
-    organization(login: $login) {
-      repositories(first: $first, after: $after, privacy: PUBLIC, orderBy: {field: UPDATED_AT, direction: DESC}) {
-        nodes {
-          name
-          isFork
-          languages(first: 20, orderBy: {field: SIZE, direction: DESC}) {
-            edges {
-              size
-              node { name }
-            }
-          }
-        }
-        pageInfo {
-          hasNextPage
-          endCursor
         }
       }
     }
@@ -99,59 +68,174 @@ const edgesToLangs = (edges: LanguageEdge[]): Record<string, number> => {
   return result;
 };
 
-const getConnection = (
-  response: GraphQLUserResponse,
-  isOrg: boolean,
-): RepositoriesConnection | undefined => {
-  const source = isOrg ? response.organization : response.user;
-  return source?.repositories ?? undefined;
+// Runs `task` over `items` with at most MAX_CONCURRENCY in flight, returning
+// results in input order. Nothing new is started once a task has failed.
+const mapConcurrent = async <TItem, TResult>(
+  items: TItem[],
+  task: (item: TItem) => Promise<TResult>,
+): Promise<TResult[]> => {
+  const results: TResult[] = [];
+  const state = { failed: false, next: 0 };
+
+  const worker = async (): Promise<void> => {
+    while (!state.failed && state.next < items.length) {
+      const index = state.next;
+      state.next += 1;
+      results[index] = await task(items[index]).catch((error: unknown) => {
+        state.failed = true;
+        throw error;
+      });
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENCY, items.length) }, worker),
+  );
+  return results;
 };
 
-const fetchAllRepos = async (
+const listPage = async (
   octokit: Octokit,
   name: string,
   isOrg: boolean,
-): Promise<RepoNode[]> => {
-  const allNodes: RepoNode[] = [];
-  const query = isOrg ? ORG_QUERY : REPOS_QUERY;
-  let after: string | undefined;
-
-  for (let page = 0; page < MAX_PAGES; page += 1) {
-    let response: GraphQLUserResponse;
-    try {
-      response = await octokit.graphql(query, {
-        after,
-        first: 100,
-        login: name,
+  page: number,
+): Promise<{ data: ListedRepo[]; link: string }> => {
+  const options = {
+    direction: 'desc',
+    page,
+    per_page: REPOS_PER_PAGE,
+    sort: 'updated',
+  } as const;
+  const { data, headers } = isOrg
+    ? await octokit.rest.repos.listForOrg({
+        ...options,
+        org: name,
+        type: 'public',
+      })
+    : await octokit.rest.repos.listForUser({
+        ...options,
+        type: 'owner',
+        username: name,
       });
-    } catch (error) {
-      // GitHub reports an unknown account as a GraphQL NOT_FOUND error; that
-      // means "no repositories", not a server failure.
-      if (isNotFoundError(error)) {
-        break;
-      }
-      // Preserve reset / Retry-After so the handler can pass them to the client.
-      throw toRateLimitError(error) ?? error;
-    }
-    const connection = getConnection(response, isOrg);
+  return { data, link: headers.link ?? '' };
+};
 
-    if (connection === undefined) {
-      break;
+const listRepos = async (
+  octokit: Octokit,
+  name: string,
+  isOrg: boolean,
+): Promise<ListedRepo[]> => {
+  let first: { data: ListedRepo[]; link: string };
+  try {
+    first = await listPage(octokit, name, isOrg, 1);
+  } catch (error) {
+    // An unknown account means "no repositories", not a server failure.
+    if (isNotFoundError(error)) {
+      return [];
     }
-
-    allNodes.push(...connection.nodes);
-    after = connection.pageInfo.endCursor ?? undefined;
-    if (!connection.pageInfo.hasNextPage || after === undefined) {
-      break;
-    }
-    if (page === MAX_PAGES - 1) {
-      console.warn(
-        `merged: truncated ${name} at ${String(MAX_PAGES * 100)} repositories`,
-      );
-    }
+    throw error;
   }
 
-  return allNodes;
+  // GitHub omits the Link header when everything fits on one page.
+  const lastPage = Number(
+    /[&?]page=(\d+)[^>]*>;\s*rel="last"/u.exec(first.link)?.[1] ?? 1,
+  );
+  if (lastPage > MAX_PAGES) {
+    console.warn(
+      `merged: truncated ${name} at ${String(MAX_PAGES * REPOS_PER_PAGE)} repositories`,
+    );
+  }
+  const rest = await mapConcurrent(
+    Array.from(
+      { length: Math.min(lastPage, MAX_PAGES) - 1 },
+      (_, index) => index + 2,
+    ),
+    async (page) => listPage(octokit, name, isOrg, page),
+  );
+
+  // A repo updated while the pages are being read can shift onto a second page.
+  const unique = new Map(
+    [first, ...rest]
+      .flatMap(({ data }) => data)
+      .map((repo) => [repo.node_id, repo]),
+  );
+  return [...unique.values()];
+};
+
+// GraphQL reports an exhausted quota as an HTTP 200 carrying a RATE_LIMITED
+// error, which the status-based check in toRateLimitError cannot see.
+const toGraphqlRateLimitError = (
+  error: unknown,
+): GitHubRateLimitError | undefined => {
+  if (!(error instanceof Error) || !isRateLimitError(error)) {
+    return undefined;
+  }
+  const { headers, message }: Error & { headers?: Record<string, string> } =
+    error;
+  const reset = Number(headers?.['x-ratelimit-reset']);
+  return new GitHubRateLimitError(
+    message,
+    429,
+    Number.isFinite(reset) ? reset : undefined,
+  );
+};
+
+// A repo deleted or made private since it was listed comes back as a null node
+// alongside a NOT_FOUND error; the rest of the batch is still good.
+const partialData = (error: unknown): LanguagesResponse | undefined => {
+  const { data, errors } = (error ?? {}) as {
+    data?: LanguagesResponse;
+    errors?: { type?: string }[];
+  };
+  return errors?.every(({ type }) => type === 'NOT_FOUND') === true
+    ? data
+    : undefined;
+};
+
+const fetchLanguages = async (
+  octokit: Octokit,
+  ids: string[],
+): Promise<Record<string, number>[]> => {
+  let response: LanguagesResponse;
+  try {
+    response = await octokit.graphql(LANGUAGES_QUERY, { ids });
+  } catch (error) {
+    const partial = partialData(error);
+    if (partial === undefined) {
+      throw toGraphqlRateLimitError(error) ?? error;
+    }
+    response = partial;
+  }
+  return response.nodes.map((node) =>
+    edgesToLangs(node?.languages?.edges ?? []),
+  );
+};
+
+const fetchRepoLanguages = async (
+  octokit: Octokit,
+  name: string,
+  isOrg: boolean,
+): Promise<MergedResult> => {
+  try {
+    const listed = await listRepos(octokit, name, isOrg);
+    const owned = listed.filter((repo) => repo.fork !== true);
+    const ids = owned.map((repo) => repo.node_id);
+    const batches = await mapConcurrent(
+      Array.from(
+        { length: Math.ceil(ids.length / LANGUAGES_BATCH_SIZE) },
+        (_, index) =>
+          ids.slice(
+            index * LANGUAGES_BATCH_SIZE,
+            (index + 1) * LANGUAGES_BATCH_SIZE,
+          ),
+      ),
+      async (batch) => fetchLanguages(octokit, batch),
+    );
+    return { langs: batches.flat(), repos: owned.map((repo) => repo.name) };
+  } catch (error) {
+    // Preserve reset / Retry-After so the handler can pass them to the client.
+    throw toRateLimitError(error) ?? error;
+  }
 };
 
 const cacheKey = (isOrg: boolean, name: string): string =>
@@ -200,13 +284,7 @@ const fetchMerged = async (
   }
 
   const octokit = new Octokit({ auth: token });
-  const allNodes = await fetchAllRepos(octokit, name, isOrg);
-  const filtered = allNodes.filter((node) => !node.isFork);
-
-  const repos = filtered.map((node) => node.name);
-  const langs = filtered.map((node) => edgesToLangs(node.languages.edges));
-
-  const result = { langs, repos };
+  const result = await fetchRepoLanguages(octokit, name, isOrg);
   storeInCache(key, result);
 
   return result;
