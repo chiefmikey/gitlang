@@ -38,7 +38,6 @@ config.push({
     'import-x/no-duplicates': 'off',
     'import-x/no-extraneous-dependencies': 'off',
     'import-x/no-relative-packages': 'off',
-    'import-x/no-relative-parent-imports': 'off',
     'import-x/no-self-import': 'off',
     'import-x/no-unresolved': 'off',
     'import-x/no-useless-path-segments': 'off',
