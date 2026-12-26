@@ -8,8 +8,8 @@ import { test, expect } from './coverage-fixture';
 //   - <h4 class="error">{errorMessage}</h4>  when error.message is set (axios throws)
 //   - <h4 class="error">{ERROR.NOT_FOUND}</h4>  when data is an empty array
 //
-// A 404 from /merged causes axios to throw, which propagates through getData()
-// and sets errorMessage to error.message. A 429 throws Error(ERROR.RATE_LIMIT).
+// A 404 from /merged causes axios to throw; getData() leaves errorMessage empty,
+// so the empty result renders NOT_FOUND. A 429 throws Error(ERROR.RATE_LIMIT).
 
 test('shows Not Found message for user with no repos (empty data array)', async ({ page }) => {
   // The merged endpoint returns success but with empty repos/langs —
@@ -30,9 +30,9 @@ test('shows Not Found message for user with no repos (empty data array)', async 
   await expect(page.locator('h4.error', { hasText: 'Not Found' })).toBeVisible({ timeout: 5000 });
 });
 
-test('shows error message when API returns 404', async ({ page }) => {
-  // A non-2xx response causes axios to throw; App.getData() catches it and sets
-  // errorMessage = error.message. The exact message comes from axios ("Request failed...").
+test('shows Not Found when API returns 404', async ({ page }) => {
+  // A non-2xx response causes axios to throw; App.getData() catches it and leaves
+  // errorMessage empty for a 404.
   await page.route('**/gitlang/github/merged*', (route) =>
     route.fulfill({
       status: 404,
@@ -48,7 +48,7 @@ test('shows error message when API returns 404', async ({ page }) => {
 
   // The app sets data = [] when getData returns undefined (catch swallows error),
   // which renders the NOT_FOUND constant text.
-  await expect(page.locator('h4.error')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('h4.error')).toHaveText('Not Found', { timeout: 5000 });
 });
 
 test('shows rate limit error message on 429 response', async ({ page }) => {
