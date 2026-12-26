@@ -13,6 +13,12 @@ The API is a Lambda Function URL with `AuthType: NONE` (`infra/template.yaml`), 
 - CloudFront adds the same value as a custom origin header `X-Origin-Verify` on the Lambda origin.
 - The `/rate-limit` route is removed from the Lambda (now 404). The local-dev Koa router is unchanged.
 
+## Consequences
+
+- Direct Function URL calls return 403; only requests carrying the CloudFront header are served.
+- `/rate-limit` is no longer available in production.
+- The secret must match in the CloudFront origin config and the stack parameter; rotating it causes a brief 403 window.
+
 ## Rejected alternative
 
 Origin Access Control with `AuthType: AWS_IAM` is the stronger, secret-free option (CloudFront SigV4-signs origin requests). It is not used now because flipping the Function URL to `AWS_IAM` breaks production the moment it deploys unless the distribution already has OAC attached, and the distribution is outside this repo. It remains the preferred long-term design: attach OAC to the distribution first, then switch `AuthType`, then drop the header check.

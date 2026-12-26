@@ -67,11 +67,11 @@ the managed bucket `aws-sam-cli-managed-default-samclisourcebucket-lctpiypxddkl`
 
 GitHub Actions on `chiefmikey/gitlang` (public repo, so Actions minutes are free):
 
-- **Test** (every PR and every push to main): `unit` (ESLint and Stylelint, then Vitest with coverage) then
+- **Test** (every PR, every push to main, and Mondays at 18:00 UTC): `unit` (ESLint and Stylelint, then Vitest with coverage) then
   `e2e` (Playwright, Chromium, browsers cached between runs). Both are required checks on `main`; superseded PR
   runs are cancelled.
-- **Deploy Client**: runs after Test succeeds on a push to main, or by hand. Builds and uploads the site as
-  above.
+- **Deploy Client**: runs after Test succeeds on a push to main or on its Monday scheduled run, or by hand.
+  Builds and uploads the site as above.
   It signs in to AWS over OIDC: role `github-actions-gitlang-deploy` (trust pinned to audience `sts.amazonaws.com`
   and subject `repo:chiefmikey/gitlang:ref:refs/heads/main`, no wildcard), named by the repo variable
   `AWS_ROLE_ARN`. Its inline policy `site-deploy` allows List and Get/Put/Delete on `gitlang-s3`, create and read
