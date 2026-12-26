@@ -51,9 +51,9 @@ npm run test:coverage # Vitest with V8 coverage
 ## Conventions
 
 - **DO NOT change the animation or UI design** — intentionally crafted
-- Svelte components use Svelte 4 syntax (export let, on:click, $:) with a Vite plugin to strip `<template>` wrappers
+- Svelte components use Svelte 4 syntax (export let, on:click, $:) inside `<template>` wrappers, stripped by `svelte-preprocess` in the webpack build and by a Vite plugin in `vitest.config.ts` for tests
 - API routes prefixed `/gitlang/github/`; primary endpoint: `GET /merged?username=X` (GraphQL-backed, cached 5min)
-- Forks always excluded
+- Forks are excluded from user and org totals; a repo named explicitly is counted even if it is a fork, and `user@author` (contributor mode with no repo) includes forks
 - Conventional commits: `feat:`, `fix:`, `chore:`, `refactor:`
 
 ## Deployment

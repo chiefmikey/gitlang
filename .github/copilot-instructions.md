@@ -77,7 +77,8 @@ Always reference these instructions first and fallback to search or bash command
 
 - `GET /gitlang/github/repos?username=X&includeForks=true|false` - Fetch user repositories
 - `GET /gitlang/github/langs?owner=X&repos=[...]` - Fetch language statistics
-- `GET /gitlang/github/rate-limit` - Check GitHub API rate limit
+- `GET /gitlang/github/merged?username=X` - Repositories and language statistics for a user or organization (primary endpoint)
+- `GET /gitlang/github/rate-limit` - Check GitHub API rate limit (local dev server only; the Lambda returns 404)
 - `GET /gitlang/github/contributors?owner=X&repo=Y` - List repo contributors
 - `GET /gitlang/github/contributor-langs?owner=X&repo=Y&author=Z` - Language stats per contributor
 - Authentication via GitHub App (auto-rotating installation tokens from AWS Secrets Manager)
@@ -94,7 +95,7 @@ Always reference these instructions first and fallback to search or bash command
 
 ## CI/CD Integration
 
-- Client deployment: `.github/workflows/client.yml` runs after the Test workflow succeeds on a push to main (or manually), builds, uploads the hashed bundle, changed assets and index.html to S3, and invalidates CloudFront
+- Client deployment: `.github/workflows/client.yml` runs after the Test workflow succeeds on a push to main or on its Monday scheduled run (or manually), builds, uploads the hashed bundle, changed assets and index.html to S3, and invalidates CloudFront
 - Server deployment: manual only (`workflow_dispatch`); bundles Lambda and deploys via SAM in `.github/workflows/server.yml`
 - Always run `npm run fix` before committing, and `npm run lint` must pass (the `unit` CI job runs it)
 - The client deploys after Test passes on main; the API is not deployed automatically

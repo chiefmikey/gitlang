@@ -55,7 +55,9 @@
       const response = await handler(input);
       return response.data;
     } catch (error) {
-      if (error.message) {
+      // A 404 means no such user or repo: leave the message empty so the
+      // empty result renders "Not Found".
+      if (error.response?.status !== 404 && error.message) {
         errorMessage = error.message;
       }
       console.error(error);
