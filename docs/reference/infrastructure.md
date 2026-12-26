@@ -17,7 +17,7 @@ Lambda is in `infra/template.yaml`. Keep this page current when any of them chan
 - Default root object: `index.html` (set 2026-12-08; before that `/` went through the 403 error page and was
   re-fetched from S3 every 10 seconds).
 - Deep links (`/chiefmikey`, `/owner/repo`): the CloudFront Function `gitlang-spa-router`
-  (`infra/cloudfront/spa-router.js`, viewer request, static behavior only) rewrites everything except files
+  (`infra/cloudfront/spaRouter.js`, viewer request, static behavior only) rewrites everything except files
   under `assets/` and `dist/` to `/index.html`. Keep the distribution's error responses empty: until
   2026-12-25 they turned every API 403 and 404 into the home page with status 200. Deploy Client checks both
   after each deploy. The function is published by hand: `aws cloudfront update-function`, `test-function`,
