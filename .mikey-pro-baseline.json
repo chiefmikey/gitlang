@@ -1,5 +1,9 @@
 {
   "findings": {
+    "infra/cloudfront/spaRouter.js": {
+      "eslint:no-unused-vars": 1,
+      "eslint:require-unicode-regexp": 1
+    },
     "tests/server/helpers/github/merged.security.test.ts": {
       "eslint:@typescript-eslint/no-unsafe-assignment": 1,
       "eslint:@typescript-eslint/no-unsafe-member-access": 4,
