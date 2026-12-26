@@ -9,6 +9,10 @@ const handler = new Function(`${source}; return handler;`)() as (event: {
 const route = (uri: string): string => handler({ request: { uri } }).uri;
 
 describe('CloudFront SPA router', () => {
+  it('has no destructuring, which the CloudFront runtime rejects', () => {
+    expect(source).not.toMatch(/\b(const|let|var)\s*[[{]/);
+  });
+
   it.each([
     '/',
     '/chiefmikey',
