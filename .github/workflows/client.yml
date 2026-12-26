@@ -166,6 +166,21 @@ jobs:
 
           echo "Invalidation completed"
 
+      # The CDN once turned every API 404 into a 200 home page, which mocked
+      # tests cannot see. This unknown route is answered 404 by the Lambda
+      # itself and costs no GitHub API calls.
+      - name: Check live routing
+        run: |
+          set -euo pipefail
+          check() {
+            got="$(curl -sS -o /dev/null --max-time 60 \
+              -w '%{http_code} %{content_type}' "https://gitlang.net$1")"
+            echo "$1 -> ${got}"
+            [[ "$got" == "$2"* ]]
+          }
+          check /gitlang/github/deploy-check '404 application/json'
+          check /deploy-check/deep-link '200 text/html'
+
       - name: Prune old bundles
         run: |
           set -euo pipefail

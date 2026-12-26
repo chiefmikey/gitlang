@@ -21,7 +21,7 @@ client/lib/data/         # Data fetching, parsing, aggregation
 server/helpers/github/   # Octokit wrappers (repositories, languages, rateLimit, tokenManager, auth)
 server/requests/         # Koa router endpoints (local dev)
 server/lambda.ts         # AWS Lambda handler (production)
-infra/                   # SAM template
+infra/                   # SAM template; cloudfront/spa-router.js (deep links, published by hand)
 local/                   # Local dev servers (client.ts, server.ts)
 public/                  # index.html template + static assets (copied into build/)
 build/                   # Client build output (gitignored): index.html, dist/bundle.<hash>.js, assets/

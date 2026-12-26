@@ -1,7 +1,7 @@
 # GitLang infrastructure (live state)
 
 Verified against AWS on 2026-12-08. Everything lives in AWS account 419678419277. The CloudFront
-distribution, the S3 bucket, DNS and the certificate are managed by hand (not in this repo); only the API
+distribution, the S3 bucket, DNS and the certificate are managed by hand (only the routing function's source is in this repo); only the API
 Lambda is in `infra/template.yaml`. Keep this page current when any of them changes.
 
 ## Request path
@@ -16,8 +16,12 @@ Lambda is in `infra/template.yaml`. Keep this page current when any of them chan
 
 - Default root object: `index.html` (set 2026-12-08; before that `/` went through the 403 error page and was
   re-fetched from S3 every 10 seconds).
-- Error responses: S3 403 and 404 -> `/index.html` with status 200, cached 10 s. This is what serves
-  path-based deep links such as `/chiefmikey` or `/owner/repo`; never remove it.
+- Deep links (`/chiefmikey`, `/owner/repo`): the CloudFront Function `gitlang-spa-router`
+  (`infra/cloudfront/spa-router.js`, viewer request, static behavior only) rewrites everything except files
+  under `assets/` and `dist/` to `/index.html`. Keep the distribution's error responses empty: until
+  2026-12-25 they turned every API 403 and 404 into the home page with status 200. Deploy Client checks both
+  after each deploy. The function is published by hand: `aws cloudfront update-function`, `test-function`,
+  then `publish-function`.
 - `gitlang-static-headers` (custom response headers policy, created 2026-12-08): `Access-Control-Allow-Origin: *`
   for GET/HEAD (same as the managed SimpleCORS policy it replaced), `Strict-Transport-Security: max-age=31536000`
   (no includeSubDomains, so `convert.gitlang.net` is unaffected), `X-Content-Type-Options: nosniff`,
@@ -71,7 +75,7 @@ GitHub Actions on `chiefmikey/gitlang` (public repo, so Actions minutes are free
   `e2e` (Playwright, Chromium, browsers cached between runs). Both are required checks on `main`; superseded PR
   runs are cancelled.
 - **Deploy Client**: runs after Test succeeds on a push to main or on its Monday scheduled run, or by hand.
-  Builds and uploads the site as above.
+  Builds and uploads the site as above, then checks live routing.
   It signs in to AWS over OIDC: role `github-actions-gitlang-deploy` (trust pinned to audience `sts.amazonaws.com`
   and subject `repo:chiefmikey/gitlang:ref:refs/heads/main`, no wildcard), named by the repo variable
   `AWS_ROLE_ARN`. Its inline policy `site-deploy` allows List and Get/Put/Delete on `gitlang-s3`, create and read
