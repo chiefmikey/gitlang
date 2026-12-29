@@ -63,7 +63,7 @@ const parseRepoList = (raw: string): RepoListResult => {
       error: `repos may contain at most ${MAX_REPOS_PER_REQUEST} entries`,
     };
   }
-  if (!parsed.every((name: string) => isValidRepoName(name))) {
+  if (!parsed.every((name) => isValidRepoName(name))) {
     return { error: 'repos contains an invalid repository name' };
   }
   return { repos: parsed };
