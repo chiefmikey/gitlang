@@ -24,6 +24,7 @@ server/lambda.ts         # AWS Lambda handler (production)
 infra/                   # SAM template; cloudfront/spaRouter.js (deep links, published by hand)
 local/                   # Local dev servers (client.ts, server.ts)
 public/                  # index.html template + static assets (copied into build/)
+build-tools/             # pageScriptPlugin.ts: writes index.html (no html-webpack-plugin, keep it out)
 build/                   # Client build output (gitignored): index.html, dist/bundle.<hash>.js, assets/
 tests/                   # client/, server/, e2e/, setup/
 ```

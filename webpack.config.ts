@@ -1,9 +1,10 @@
 import path from 'node:path';
 
 import CopyWebpackPlugin from 'copy-webpack-plugin';
-import HtmlWebpackPlugin from 'html-webpack-plugin';
 import sveltePreprocess from 'svelte-preprocess';
 import type { Configuration } from 'webpack';
+
+import PageScriptPlugin from './build-tools/pageScriptPlugin';
 
 const mode = process.env.NODE_ENV as
   | 'development'
@@ -48,7 +49,7 @@ const configuration: Configuration = {
         ],
       },
       {
-        // The page template is handled by html-webpack-plugin, not svelte-loader.
+        // The page template is handled by PageScriptPlugin, not svelte-loader.
         exclude: `${PUBLIC_DIR}/index.html`,
         test: /\.(html|svelte)$/,
         use: {
@@ -83,13 +84,7 @@ const configuration: Configuration = {
     publicPath: '/',
   },
   plugins: [
-    new HtmlWebpackPlugin({
-      filename: 'index.html',
-      inject: 'body',
-      minify: false,
-      scriptLoading: 'blocking',
-      template: `${PUBLIC_DIR}/index.html`,
-    }),
+    new PageScriptPlugin(`${PUBLIC_DIR}/index.html`),
     new CopyWebpackPlugin({
       patterns: [{ from: `${PUBLIC_DIR}/assets`, to: 'assets' }],
     }),
