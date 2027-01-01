@@ -1,17 +1,12 @@
 import path from 'node:path';
 
 import CopyWebpackPlugin from 'copy-webpack-plugin';
-import sveltePreprocess from 'svelte-preprocess';
+import { sveltePreprocess } from 'svelte-preprocess';
 import type { Configuration } from 'webpack';
 
 import PageScriptPlugin from './build-tools/pageScriptPlugin';
 
-const mode = process.env.NODE_ENV as
-  | 'development'
-  | 'none'
-  | 'production'
-  | undefined;
-const production = mode === 'production';
+const production = process.env.NODE_ENV === 'production';
 const coverage = process.env.COVERAGE === 'true';
 
 const SRC_DIR = path.join(path.resolve(), '/client/src');
@@ -26,8 +21,8 @@ const configuration: Configuration = {
   module: {
     rules: [
       {
-        exclude: /node_modules/,
-        test: /\.(js|jsx|ts|tsx)$/,
+        exclude: /node_modules/u,
+        test: /\.(js|jsx|ts|tsx)$/u,
         use: [
           {
             loader: 'babel-loader',
@@ -51,7 +46,7 @@ const configuration: Configuration = {
       {
         // The page template is handled by PageScriptPlugin, not svelte-loader.
         exclude: `${PUBLIC_DIR}/index.html`,
-        test: /\.(html|svelte)$/,
+        test: /\.(html|svelte)$/u,
         use: {
           loader: 'svelte-loader',
           options: {
@@ -66,12 +61,12 @@ const configuration: Configuration = {
         },
       },
       {
-        exclude: /svelte\.\d+\.css/,
-        test: /\.css$/,
+        exclude: /svelte\.\d+\.css/u,
+        test: /\.css$/u,
         use: ['style-loader', 'css-loader', 'postcss-loader'],
       },
       {
-        test: /\.s[ac]ss$/i,
+        test: /\.s[ac]ss$/iu,
         use: ['style-loader', 'css-loader', 'sass-loader'],
       },
     ],
